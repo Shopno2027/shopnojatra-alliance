@@ -1,0 +1,319 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shopno Jatra Alliance</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f3f5f9;color:#172033}
+header{background:#142d4e;color:white;padding:20px}
+header h2{margin:0 0 5px}
+header p{margin:0;color:#cbd8e8}
+main{max-width:1050px;margin:auto;padding:18px}
+.card{background:white;border-radius:12px;padding:18px;margin-bottom:16px;box-shadow:0 2px 8px #0000000c}
+h3{margin-top:0}
+input,select,button{width:100%;padding:12px;margin:6px 0;border:1px solid #ccd3dd;border-radius:7px;font-size:15px}
+button{background:#1769aa;color:white;border:0;font-weight:bold;cursor:pointer}
+button.secondary{background:#526477}
+button.danger{background:#b52b38}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.stat{background:#edf5ff;padding:15px;border-radius:9px}
+.stat strong{display:block;font-size:23px;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:10px;border-bottom:1px solid #e5e9ef;text-align:left}
+.tablewrap{overflow-x:auto}
+.small{font-size:13px;color:#64748b}
+.hidden{display:none}
+#message{padding:10px;margin:10px 0;border-radius:7px}
+.error{background:#ffe8e8;color:#9b1c1c}
+.ok{background:#e5f8ed;color:#176534}
+.tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:15px}
+.tabs button{width:auto;padding:10px 14px}
+</style>
+</head>
+<body>
+<header>
+  <h2>SHOPNO JATRA ALLIANCE</h2>
+  <p>Community Savings & Accounts</p>
+</header>
+
+<main>
+<div id="message" class="hidden"></div>
+
+<section id="loginBox" class="card">
+  <h3>Member Login</h3>
+  <p class="small">Sign in with your registered email and password.</p>
+  <input id="email" type="email" placeholder="Email address">
+  <input id="password" type="password" placeholder="Password">
+  <button onclick="login()">Login</button>
+</section>
+
+<section id="app" class="hidden">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <div>
+        <strong id="welcome">Welcome</strong>
+        <div class="small" id="roleText"></div>
+      </div>
+      <button class="secondary" style="width:auto" onclick="logout()">Logout</button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button onclick="showTab('dashboard')">Dashboard</button>
+    <button onclick="showTab('members')">Members</button>
+    <button onclick="showTab('contributions')">Contributions</button>
+    <button onclick="showTab('transactions')">Income / Expense</button>
+  </div>
+
+  <section id="dashboardTab">
+    <div class="grid">
+      <div class="stat">Total Members<strong id="memberCount">0</strong></div>
+      <div class="stat">Total Contributions<strong id="paidTotal">৳0</strong></div>
+      <div class="stat">Total Due<strong id="dueTotal">৳0</strong></div>
+      <div class="stat">Account Balance<strong id="balance">৳0</strong></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3>Monthly Contribution Overview</h3>
+      <p class="small">Monthly contribution target: ৳2,000 per member</p>
+      <div id="overview" class="tablewrap"></div>
+    </div>
+  </section>
+
+  <section id="membersTab" class="hidden">
+    <div class="card">
+      <h3>Members</h3>
+      <p class="small">Admin can edit member names and monthly fees.</p>
+      <div id="membersList" class="tablewrap"></div>
+    </div>
+  </section>
+
+  <section id="contributionsTab" class="hidden">
+    <div class="card">
+      <h3>Record a Contribution</h3>
+      <div id="contributionAdmin">
+        <label>Member</label>
+        <select id="conMember"></select>
+        <label>Amount (BDT)</label>
+        <input id="conAmount" type="number" min="1" value="2000">
+        <label>Payment Month</label>
+        <input id="conMonth" type="month" value="2027-01">
+        <button onclick="addContribution()">Save Contribution</button>
+      </div>
+      <p id="contributionReadOnly" class="small hidden">You have view-only access.</p>
+    </div>
+    <div class="card">
+      <h3>Contribution Summary</h3>
+      <div id="contributionList" class="tablewrap"></div>
+    </div>
+  </section>
+
+  <section id="transactionsTab" class="hidden">
+    <div class="card">
+      <h3>Add Income / Expense</h3>
+      <div id="transactionAdmin">
+        <select id="txType">
+          <option value="income">Income</option>
+          <option value="expense">Expense</option>
+        </select>
+        <input id="txAmount" type="number" min="1" placeholder="Amount in BDT">
+        <input id="txDescription" placeholder="Description">
+        <input id="txDate" type="date">
+        <button onclick="addTransaction()">Save Transaction</button>
+      </div>
+      <p id="transactionReadOnly" class="small hidden">You have view-only access.</p>
+    </div>
+    <div class="card">
+      <h3>Transaction History</h3>
+      <div id="transactionList" class="tablewrap"></div>
+    </div>
+  </section>
+</section>
+</main>
+
+<script>
+// Paste your Supabase Project URL and Publishable Key below.
+const SUPABASE_URL = "PASTE_YOUR_PROJECT_URL_HERE";
+const SUPABASE_KEY = "PASTE_YOUR_PUBLISHABLE_KEY_HERE";
+
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let currentUser = null;
+let isAdmin = false;
+let members = [];
+let summaries = [];
+
+function msg(text, bad=false){
+  const el=document.getElementById("message");
+  el.textContent=text;
+  el.className=bad?"error":"ok";
+  el.classList.remove("hidden");
+}
+function money(n){return "৳"+Number(n||0).toLocaleString("en-BD",{maximumFractionDigits:2})}
+function safe(v){
+  return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function showTab(name){
+  ["dashboard","members","contributions","transactions"].forEach(t=>{
+    document.getElementById(t+"Tab").classList.toggle("hidden",t!==name);
+  });
+}
+async function login(){
+  const email=document.getElementById("email").value.trim();
+  const password=document.getElementById("password").value;
+  if(!email||!password){msg("Enter your email and password.",true);return}
+  const {error}=await db.auth.signInWithPassword({email,password});
+  if(error){msg(error.message,true);return}
+  await startApp();
+}
+async function logout(){
+  await db.auth.signOut();
+  currentUser=null;
+  document.getElementById("app").classList.add("hidden");
+  document.getElementById("loginBox").classList.remove("hidden");
+  msg("You have logged out.");
+}
+async function startApp(){
+  const {data:{session}}=await db.auth.getSession();
+  if(!session){return}
+  currentUser=session.user;
+  document.getElementById("loginBox").classList.add("hidden");
+  document.getElementById("app").classList.remove("hidden");
+
+  const {data:profile,error}=await db.from("profiles")
+    .select("full_name,role").eq("id",currentUser.id).maybeSingle();
+
+  if(error){msg("Could not load your profile: "+error.message,true);return}
+  isAdmin=profile?.role==="admin";
+  document.getElementById("welcome").textContent=
+    "Welcome, "+(profile?.full_name||currentUser.email);
+  document.getElementById("roleText").textContent=isAdmin?"Administrator":"View-only member";
+
+  document.getElementById("contributionAdmin").classList.toggle("hidden",!isAdmin);
+  document.getElementById("transactionAdmin").classList.toggle("hidden",!isAdmin);
+  document.getElementById("contributionReadOnly").classList.toggle("hidden",isAdmin);
+  document.getElementById("transactionReadOnly").classList.toggle("hidden",isAdmin);
+
+  await loadAll();
+}
+async function loadAll(){
+  await loadMembers();
+  await loadSummaries();
+  await loadTransactions();
+  await loadBalance();
+}
+async function loadMembers(){
+  const {data,error}=await db.from("members").select("*").order("id");
+  if(error){msg("Members: "+error.message,true);return}
+  members=data||[];
+  document.getElementById("memberCount").textContent=
+    members.filter(m=>m.is_active!==false).length;
+
+  document.getElementById("membersList").innerHTML=
+    `<table><tr><th>Name</th><th>Monthly Fee</th><th>Status</th>${isAdmin?"<th>Action</th>":""}</tr>`+
+    members.map(m=>`<tr>
+      <td>${isAdmin?
+        `<input id="name${m.id}" value="${safe(m.full_name)}">`:
+        safe(m.full_name)}</td>
+      <td>${isAdmin?
+        `<input id="fee${m.id}" type="number" value="${Number(m.monthly_fee||2000)}">`:
+        money(m.monthly_fee)}</td>
+      <td>${m.is_active===false?"Inactive":"Active"}</td>
+      ${isAdmin?`<td><button onclick="saveMember(${m.id})">Save</button></td>`:""}
+    </tr>`).join("")+"</table>";
+
+  document.getElementById("conMember").innerHTML=
+    members.map(m=>`<option value="${m.id}">${safe(m.full_name)}</option>`).join("");
+}
+async function saveMember(id){
+  const full_name=document.getElementById("name"+id).value.trim();
+  const monthly_fee=Number(document.getElementById("fee"+id).value);
+  if(!full_name||monthly_fee<=0){msg("Enter a valid name and monthly fee.",true);return}
+  const {error}=await db.from("members").update({full_name,monthly_fee}).eq("id",id);
+  if(error){msg(error.message,true);return}
+  msg("Member updated.");
+  await loadMembers();
+  await loadSummaries();
+}
+async function loadSummaries(){
+  const {data,error}=await db.from("monthly_summary").select("*");
+  if(error){msg("Summary: "+error.message,true);return}
+  summaries=data||[];
+  const paid=summaries.reduce((a,r)=>a+Number(r.total_paid||0),0);
+  const due=summaries.reduce((a,r)=>a+Number(r.due_amount||0),0);
+  document.getElementById("paidTotal").textContent=money(paid);
+  document.getElementById("dueTotal").textContent=money(due);
+
+  const rows=summaries.map(r=>`<tr>
+    <td>${safe(r.full_name)}</td>
+    <td>${money(r.monthly_fee)}</td>
+    <td>${money(r.total_paid)}</td>
+    <td>${money(r.due_amount)}</td>
+  </tr>`).join("");
+  const html=`<table><tr><th>Member</th><th>Monthly Fee</th><th>Total Paid</th><th>Due</th></tr>${rows}</table>`;
+  document.getElementById("overview").innerHTML=html;
+  document.getElementById("contributionList").innerHTML=html;
+}
+async function addContribution(){
+  const member_id=document.getElementById("conMember").value;
+  const amount=Number(document.getElementById("conAmount").value);
+  const month=document.getElementById("conMonth").value;
+  if(!member_id||amount<=0||!month){msg("Complete all contribution fields.",true);return}
+  const payment_month=month+"-01";
+  const {error}=await db.from("contributions").insert({
+    member_id:Number(member_id),amount,payment_month
+  });
+  if(error){msg("Could not save contribution: "+error.message,true);return}
+  msg("Contribution saved.");
+  await loadSummaries();
+}
+async function loadTransactions(){
+  const {data,error}=await db.from("transactions").select("*")
+    .order("transaction_date",{ascending:false});
+  if(error){msg("Transactions: "+error.message,true);return}
+  document.getElementById("transactionList").innerHTML=
+    `<table><tr><th>Date</th><th>Type</th><th>Description</th><th>Amount</th></tr>`+
+    (data||[]).map(t=>`<tr>
+      <td>${safe(t.transaction_date)}</td>
+      <td>${safe(t.transaction_type)}</td>
+      <td>${safe(t.description)}</td>
+      <td>${money(t.amount)}</td>
+    </tr>`).join("")+"</table>";
+}
+async function addTransaction(){
+  const transaction_type=document.getElementById("txType").value;
+  const amount=Number(document.getElementById("txAmount").value);
+  const description=document.getElementById("txDescription").value.trim();
+  const transaction_date=document.getElementById("txDate").value||
+    new Date().toISOString().slice(0,10);
+  if(amount<=0||!description){msg("Enter a valid amount and description.",true);return}
+  const {error}=await db.from("transactions").insert({
+    transaction_type,amount,description,transaction_date,
+    created_by:currentUser.id
+  });
+  if(error){msg(error.message,true);return}
+  msg("Transaction saved.");
+  document.getElementById("txAmount").value="";
+  document.getElementById("txDescription").value="";
+  await loadTransactions();
+  await loadBalance();
+}
+async function loadBalance(){
+  const {data,error}=await db.from("account_balance").select("*").maybeSingle();
+  if(error){document.getElementById("balance").textContent="—";return}
+  document.getElementById("balance").textContent=money(data?.current_balance);
+}
+db.auth.onAuthStateChange((event,session)=>{
+  if(session && !currentUser){setTimeout(startApp,0)}
+});
+if(SUPABASE_URL.includes("PASTE_")||SUPABASE_KEY.includes("PASTE_")){
+  msg("Before using the website, enter your Supabase Project URL and Publishable Key in the code.",true);
+}else{
+  db.auth.getSession().then(({data})=>{if(data.session)startApp()});
+}
+document.getElementById("txDate").value=new Date().toISOString().slice(0,10);
+</script>
+</body>
+</html>
