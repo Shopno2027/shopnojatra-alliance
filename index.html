@@ -161,6 +161,7 @@ function showTab(name){
   });
 }
 async function login(){
+  alert("Login function started");
   const email=document.getElementById("email").value.trim();
   const password=document.getElementById("password").value;
   if(!email||!password){msg("Enter your email and password.",true);return}
