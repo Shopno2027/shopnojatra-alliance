@@ -169,6 +169,7 @@ async function login(){
   if(error){alert(error.message);return}
   await startApp();
 }
+  window.login = login;
 async function logout(){
   await db.auth.signOut();
   currentUser=null;
