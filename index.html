@@ -165,7 +165,7 @@ async function login(){
   const password=document.getElementById("password").value;
   if(!email||!password){msg("Enter your email and password.",true);return}
   const {error}=await db.auth.signInWithPassword({email,password});
-  if(error){msg(error.message,true);return}
+  if(error){alert(error.message);return}
   await startApp();
 }
 async function logout(){
