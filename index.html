@@ -1,4 +1,4 @@
-
+                                                                l
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -49,6 +49,7 @@ th,td{padding:10px;border-bottom:1px solid #e5e9ef;text-align:left}
   <input id="email" type="email" placeholder="Email address">
   <input id="password" type="password" placeholder="Password">
   <button onclick="alert('Button is working'); login()">Login</button>
+  <button onclick="signup()">Create Account</button>
 </section>
 
 <section id="app" class="hidden">
@@ -169,6 +170,34 @@ async function login(){
   const {error}=await db.auth.signInWithPassword({email,password});
   if(error){alert(error.message);return}
   await startApp();
+}
+  async function signup(){
+  const name=prompt("Enter your full name:");
+  if(!name || !name.trim()) return;
+
+  const email=prompt("Enter your email:");
+  if(!email || !email.trim()) return;
+
+  const password=prompt("Create your password (minimum 6 characters):");
+  if(!password || password.length<6){
+    alert("Password must be at least 6 characters.");
+    return;
+  }
+
+  const {error}=await db.auth.signUp({
+    email:email.trim(),
+    password:password,
+    options:{
+      data:{full_name:name.trim()}
+    }
+  });
+
+  if(error){
+    alert(error.message);
+    return;
+  }
+
+  alert("Account created successfully! You can now login.");
 }
   window.login = login;
 async function logout(){
