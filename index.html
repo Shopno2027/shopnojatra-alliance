@@ -264,7 +264,7 @@ async function saveMember(id){
   const full_name=document.getElementById("name"+id).value.trim();
   const monthly_fee=Number(document.getElementById("fee"+id).value);
   if(!full_name||monthly_fee<=0){msg("Enter a valid name and monthly fee.",true);return}
-  const {error}=await db.from("members").update({full_name,monthly_fee}).eq("id",id);
+  const {error}=await db.from("members").update({full_name,monthly_fee,is_active:true}).eq("id",id);
   if(error){msg(error.message,true);return}
   msg("Member updated.");
   await loadMembers();
